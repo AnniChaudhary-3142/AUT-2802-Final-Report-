@@ -1,0 +1,31 @@
+Configuration Variant,Total seeds,Validation Clean (%),Validation Augmented (%),Test Accuracy (%)
+Random Initialization,3,42.40 +- 2.94,39.46 +- 3.29,40.57 +- 1.49
+Tuned Random Init,3,22.09 +- 1.41,19.18 +- 0.58,21.27 +- 1.19
+Pretrained No Augmentations,3,86.98 +- 0.17,76.28 +- 1.39,85.92 +- 2.17
+Pretrained Default,3,88.62 +- 0.63,84.17 +- 1.96,87.14 +- 0.54
+Pretrained Tuned,3,93.38 +- 0.57,92.65 +- 0.69,93.83 +- 0.14
+Random Initialization,3,42.40 +- 2.94,39.46 +- 3.29,40.57 +- 1.49
+Tuned Random Init,3,22.09 +- 1.41,19.18 +- 0.58,21.27 +- 1.19
+Pretrained No Augmentations,3,86.98 +- 0.17,76.28 +- 1.39,85.92 +- 2.17
+Pretrained Default,3,88.62 +- 0.63,84.17 +- 1.96,87.14 +- 0.54
+Pretrained Tuned,3,93.38 +- 0.57,92.65 +- 0.69,93.83 +- 0.14
+Random Initialization,3,42.40 +- 2.94,39.46 +- 3.29,40.57 +- 1.49
+Tuned Random Init,3,22.09 +- 1.41,19.18 +- 0.58,21.27 +- 1.19
+Pretrained No Augmentations,3,86.98 +- 0.17,76.28 +- 1.39,85.92 +- 2.17
+Pretrained Default,3,88.62 +- 0.63,84.17 +- 1.96,87.14 +- 0.54
+Pretrained Tuned,3,93.38 +- 0.57,92.65 +- 0.69,93.83 +- 0.14
+Random Initialization,3,42.40 +- 2.94,39.46 +- 3.29,40.57 +- 1.49
+Tuned Random Init,3,22.09 +- 1.41,19.18 +- 0.58,21.27 +- 1.19
+Pretrained No Augmentations,3,86.98 +- 0.17,76.28 +- 1.39,85.92 +- 2.17
+Pretrained Default,3,88.62 +- 0.63,84.17 +- 1.96,87.14 +- 0.54
+Pretrained Tuned,3,93.38 +- 0.57,92.65 +- 0.69,93.83 +- 0.14
+Random Initialization,3,42.40 +- 2.94,39.46 +- 3.29,40.57 +- 1.49
+Tuned Random Init,3,22.09 +- 1.41,19.18 +- 0.58,21.27 +- 1.19
+Pretrained No Augmentations,3,86.98 +- 0.17,76.28 +- 1.39,85.92 +- 2.17
+Pretrained Default,3,88.62 +- 0.63,84.17 +- 1.96,87.14 +- 0.54
+Pretrained Tuned,3,93.38 +- 0.57,92.65 +- 0.69,93.83 +- 0.14
+Random Initialization,3,42.40 +- 2.94,39.46 +- 3.29,40.57 +- 1.49
+Tuned Random Init,3,22.09 +- 1.41,19.18 +- 0.58,21.27 +- 1.19
+Pretrained No Augmentations,3,86.98 +- 0.17,76.28 +- 1.39,85.92 +- 2.17
+Pretrained Default,3,88.62 +- 0.63,84.17 +- 1.96,87.14 +- 0.54
+Pretrained Tuned,3,93.38 +- 0.57,92.65 +- 0.69,93.83 +- 0.14
