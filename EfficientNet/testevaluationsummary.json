@@ -1,0 +1,74 @@
+{
+  "randomeffb0": {
+    "n_seeds": 3,
+    "meantop1": 40.56689342403628,
+    "stdtop1": 1.4866016692139468,
+    "meantop5": 81.31519274376417,
+    "stdtop5": 0.3698300777845821,
+    "meanf1score": 38.03964056225806,
+    "stdf1score": 2.3272170485015806
+  },
+  "randomtunedeffb0": {
+    "n_seeds": 3,
+    "meantop1": 21.26984126984127,
+    "stdtop1": 1.194303318119157,
+    "meantop5": 57.46031746031746,
+    "stdtop5": 1.7408705412851941,
+    "meanf1score": 18.342306426433655,
+    "stdf1score": 1.6789820928748207
+  },
+  "defaultnoaugeffb0": {
+    "n_seeds": 3,
+    "meantop1": 85.91836734693878,
+    "stdtop1": 2.1690619580168895,
+    "meantop5": 98.70748299319727,
+    "stdtop5": 0.2421106179598932,
+    "meanf1score": 85.76758422520884,
+    "stdf1score": 2.1620793437934562
+  },
+  "defaulteffb0": {
+    "n_seeds": 3,
+    "meantop1": 87.14285714285715,
+    "stdtop1": 0.5356467941504601,
+    "meantop5": 98.86621315192743,
+    "stdtop5": 0.19506406501230636,
+    "meanf1score": 87.1618464019864,
+    "stdf1score": 0.5812952307101058
+  },
+  "tunedeffb0": {
+    "n_seeds": 3,
+    "meantop1": 93.83219954648526,
+    "stdtop1": 0.13978263045280867,
+    "meantop5": 99.72789115646259,
+    "stdtop5": 0.11108797019425218,
+    "meanf1score": 93.80847764338426,
+    "stdf1score": 0.1601448741378426
+  },
+  "top5pairs(confused)": [
+    {
+      "true": "Miniature Pinscher",
+      "pred": "Chihuahua",
+      "count": 7
+    },
+    {
+      "true": "American Pit Bull Terrier",
+      "pred": "Staffordshire Bull Terrier",
+      "count": 7
+    },
+    {
+      "true": "Havanese",
+      "pred": "Yorkshire Terrier",
+      "count": 4
+    },
+    {
+      "true": "British Shorthair",
+      "pred": "Russian Blue",
+      "count": 4
+    },
+    {
+      "true": "Birman",
+      "pred": "Ragdoll",
+      "count": 4
+    }
+  ]
+}
