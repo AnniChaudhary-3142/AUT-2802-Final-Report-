@@ -1,0 +1,101 @@
+% RegNet-X architecture figure for AUT-2802 part (a).
+% Widths, depths and group counts are those of torchvision's regnet_x_1_6gf,
+% read from the instantiated model (see ../figure_architecture.py).
+\documentclass[border=6pt]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage{newtxtext,newtxmath}
+\usepackage{microtype}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,calc,fit,backgrounds}
+
+\definecolor{cStem}{HTML}{E8EEE6}
+\definecolor{cConvA}{HTML}{E4EAF2}
+\definecolor{cConvB}{HTML}{F6E8DC}
+\definecolor{cHead}{HTML}{F3E4E4}
+\definecolor{cRule}{HTML}{3A3A3A}
+\definecolor{cAccent}{HTML}{8C3A2E}
+\definecolor{cMute}{HTML}{6E6E6E}
+
+\begin{document}
+\begin{tikzpicture}[
+  font=\small,
+  box/.style={draw=cRule,line width=.5pt,rounded corners=1pt,
+              align=center,inner sep=4pt},
+  stage/.style={box,fill=cConvA,text width=21mm,minimum height=14mm},
+  lay/.style={box,fill=cConvA,text width=40mm,minimum height=7mm},
+  glay/.style={box,fill=cConvB,text width=40mm,minimum height=7mm},
+  flow/.style={-{Stealth[length=4pt,width=3pt]},draw=cRule,line width=.5pt},
+  skip/.style={-{Stealth[length=4pt,width=3pt]},draw=cMute,line width=.5pt,
+               dashed,dash pattern=on 2pt off 1.6pt},
+  zoom/.style={draw=cAccent,line width=.4pt,dotted},
+  note/.style={font=\scriptsize,color=cMute,align=center},
+  fcap/.style={font=\scriptsize,color=black,align=left},
+  acc/.style={font=\scriptsize,color=cAccent,align=center},
+]
+
+%% ======================================================== (a) whole network
+\node[box,fill=cStem,text width=15mm,minimum height=14mm] (s0)
+  {stem\\[1pt]\scriptsize $3\!\times\!3$, s2\\[1pt]\scriptsize $32$};
+\node[stage,right=5mm of s0] (s1)
+  {stage 1\\[1pt]\scriptsize $w\!=\!72$,\ $d\!=\!2$\\[1pt]\scriptsize $g\!=\!3$};
+\node[stage,right=5mm of s1] (s2)
+  {stage 2\\[1pt]\scriptsize $w\!=\!168$,\ $d\!=\!4$\\[1pt]\scriptsize $g\!=\!7$};
+\node[stage,fill=cConvB,right=5mm of s2] (s3)
+  {stage 3\\[1pt]\scriptsize $w\!=\!408$,\ $d\!=\!10$\\[1pt]\scriptsize $g\!=\!17$};
+\node[stage,right=5mm of s3] (s4)
+  {stage 4\\[1pt]\scriptsize $w\!=\!912$,\ $d\!=\!2$\\[1pt]\scriptsize $g\!=\!38$};
+\node[box,fill=cHead,right=5mm of s4,text width=17mm,minimum height=14mm] (hd)
+  {pool,\ FC\\[1pt]\scriptsize $912\!\to\!37$};
+
+\foreach \a/\b in {s0/s1,s1/s2,s2/s3,s3/s4,s4/hd}{\draw[flow] (\a) -- (\b);}
+\foreach \n/\r in {s0/112,s1/56,s2/28,s3/14,s4/7,hd/1}{%
+  \node[note,below=1.6mm of \n] {$\r^{2}$};}
+\foreach \n in {s1,s2,s3,s4}{\node[acc,above=1.8mm of \n] {$w/g=24$};}
+
+\node[acc,anchor=south,text width=104mm] at ($(s2.north east)+(2mm,12mm)$)
+  {Group width is \emph{exactly} $24$ in every stage. That constancy is the
+   design \emph{rule}: RegNet searches a design space for rules describing a
+   good \emph{family}, rather than searching for a single architecture.};
+
+%% ============================================================ (b) X block
+\coordinate (anchorL) at ($(s0.south west)+(8mm,-30mm)$);
+\node[note,anchor=north] (bin) at (anchorL) {$x$,\ $w=408$};
+\node[lay,below=4mm of bin]  (a1)
+  {$1\!\times\!1$ conv, $408$ \ \scriptsize BN, ReLU};
+\node[glay,below=3.5mm of a1] (a2)
+  {$3\!\times\!3$ \textbf{group} conv, $408$\\[1pt]
+   \scriptsize $g=17$ groups $\times$ $24$ ch \ \textbar\ \ BN, ReLU};
+\node[lay,below=3.5mm of a2] (a3)
+  {$1\!\times\!1$ conv, $408$ \ \scriptsize BN};
+\node[draw=cRule,circle,line width=.5pt,inner sep=1pt,below=6mm of a3] (sum) {$+$};
+\node[note,below=3mm of sum] (bout) {ReLU};
+
+\draw[flow] (bin) -- (a1);
+\draw[flow] (a1)  -- (a2);
+\draw[flow] (a2)  -- (a3);
+\draw[flow] (a3)  -- (sum);
+\draw[flow] (sum) -- (bout);
+
+\coordinate (sl) at ($(a1.west)+(-7mm,0)$);
+\draw[skip] (bin.south) ++(0,-1mm) -| (sl) |- (sum.west);
+\node[note,rotate=90,anchor=south] at ($(sl)+(-1.6mm,-17mm)$) {identity};
+
+% dotted lines marking the block as a zoom of stage 3
+\node[acc,anchor=north west,text width=92mm] at ($(a1.north east)+(14mm,0)$)
+  {\textbf{one of the $d=10$ blocks in stage 3} (shared shading)};
+
+%% ================================================================ captions
+\node[fcap,anchor=north west,text width=92mm] at ($(a1.north east)+(14mm,-8mm)$)
+  {\textbf{(b)} X block. Bottleneck ratio $b\!=\!1$: the $1\!\times\!1$ layers do
+   not reduce width. There is no squeeze--excitation here; that is the Y
+   variant, whose mechanism EfficientNet's MBConv blocks also use.};
+
+\node[fcap,anchor=north west,text width=152mm] at ($(s0.south west)+(0,-11mm)$)
+  {\textbf{(a)} \texttt{regnet\_x\_1\_6gf}, $8{,}310{,}917$ parameters with the
+   $37$-class head. Widths $72\!\to\!168\!\to\!408\!\to\!912$ follow a quantised
+   linear progression; depths $2\!\to\!4\!\to\!10\!\to\!2$ concentrate capacity
+   in stage~3. Labels below each block give its output resolution for a
+   $224^{2}$ input.};
+
+\end{tikzpicture}
+\end{document}

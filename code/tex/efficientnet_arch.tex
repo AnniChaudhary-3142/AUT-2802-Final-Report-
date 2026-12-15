@@ -1,0 +1,57 @@
+% EfficientNet-B0 block stack, matching the RegNet and Inception figures.
+% Repeats, kernel sizes and widths read from torchvision's efficientnet_b0.
+\documentclass[border=6pt]{standalone}
+\input{common_stack}
+\definecolor{cB1}{HTML}{C9C9C9}\definecolor{dB1}{HTML}{6E6E6E}
+\definecolor{cB2}{HTML}{BFE3D4}\definecolor{dB2}{HTML}{4E9E7A}
+\definecolor{cB3}{HTML}{8FD3E8}\definecolor{dB3}{HTML}{2E8BAE}
+\definecolor{cB4}{HTML}{7FB2E5}\definecolor{dB4}{HTML}{2B5FA8}
+\definecolor{cB5}{HTML}{F6C6B4}\definecolor{dB5}{HTML}{C2703F}
+\definecolor{cB6}{HTML}{F2A8A8}\definecolor{dB6}{HTML}{C04A4A}
+\definecolor{cB7}{HTML}{9FE0DE}\definecolor{dB7}{HTML}{2E8E8A}
+\begin{document}
+\begin{tikzpicture}[font=\scriptsize,
+  bar/.style={draw=cRule,line width=.4pt,minimum height=4.2mm,align=center,inner sep=1pt},
+  lbl/.style={font=\scriptsize}]
+\def\gap{1.5mm}
+\newcommand{\tri}{\tikz\fill[cArrow] (0,0)--(1.6mm,0)--(0.8mm,-1.4mm)--cycle;}
+
+\node[lbl] (in) {Input $224\times224\times3$};
+\node[cArrow,below=1.0mm of in,inner sep=0pt] (t1) {\tri};
+\node[bar,fill=cStem,minimum width=26mm,below=1.2mm of t1] (b0) {Conv $3\times3$, s2, 32};
+
+\node[bar,fill=cB1,minimum width=28mm,below=\gap of b0] (p1) {MBConv1, $3\times3$, 16};
+\node[bar,fill=cB2,minimum width=30mm,below=\gap of p1] (p2) {MBConv6, $3\times3$, 24};
+\node[bar,fill=cB2,minimum width=30mm,below=\gap of p2] (p3) {MBConv6, $3\times3$, 24};
+\node[bar,fill=cB3,minimum width=32mm,below=\gap of p3] (p4) {MBConv6, $5\times5$, 40};
+\node[bar,fill=cB3,minimum width=32mm,below=\gap of p4] (p5) {MBConv6, $5\times5$, 40};
+\node[bar,fill=cB4,minimum width=34mm,below=\gap of p5] (p6) {MBConv6, $3\times3$, 80};
+\node[bar,fill=cB4,minimum width=34mm,below=\gap of p6] (p7) {MBConv6, $3\times3$, 80};
+\node[bar,fill=cB4,minimum width=34mm,below=\gap of p7] (p8) {MBConv6, $3\times3$, 80};
+\node[bar,fill=cB5,minimum width=36mm,below=\gap of p8] (p9) {MBConv6, $5\times5$, 112};
+\node[bar,fill=cB5,minimum width=36mm,below=\gap of p9] (p10) {MBConv6, $5\times5$, 112};
+\node[bar,fill=cB5,minimum width=36mm,below=\gap of p10] (p11) {MBConv6, $5\times5$, 112};
+\node[bar,fill=cB6,minimum width=38mm,below=\gap of p11] (p12) {MBConv6, $5\times5$, 192};
+\node[bar,fill=cB6,minimum width=38mm,below=\gap of p12] (p13) {MBConv6, $5\times5$, 192};
+\node[bar,fill=cB6,minimum width=38mm,below=\gap of p13] (p14) {MBConv6, $5\times5$, 192};
+\node[bar,fill=cB6,minimum width=38mm,below=\gap of p14] (p15) {MBConv6, $5\times5$, 192};
+\node[bar,fill=cB7,minimum width=40mm,below=\gap of p15] (p16) {MBConv6, $3\times3$, 320};
+
+\node[bar,fill=cHead,minimum width=42mm,below=\gap of p16] (hd)
+  {Conv $1\times1$ 1280, pool, FC $\to37$};
+\node[cArrow,below=1.0mm of hd,inner sep=0pt] (t2) {\tri};
+\node[lbl,below=1.0mm of t2] {37 class scores};
+
+\newcommand{\stage}[4]{%
+  \draw[decorate,decoration={brace,amplitude=3pt},draw=#3,line width=.5pt]
+    ($(#1.north)+(23mm,0)$) -- ($(#2.south)+(23mm,0)$)
+    node[midway,right=3pt,color=#3,font=\scriptsize] {#4};}
+\stage{p1}{p1}{dB1}{Block 1}
+\stage{p2}{p3}{dB2}{Block 2}
+\stage{p4}{p5}{dB3}{Block 3}
+\stage{p6}{p8}{dB4}{Block 4}
+\stage{p9}{p11}{dB5}{Block 5}
+\stage{p12}{p15}{dB6}{Block 6}
+\stage{p16}{p16}{dB7}{Block 7}
+\end{tikzpicture}
+\end{document}

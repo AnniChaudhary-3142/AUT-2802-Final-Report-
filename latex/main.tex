@@ -1,0 +1,827 @@
+\documentclass[conference]{IEEEtran}
+\usepackage[utf8]{inputenc}    % for UTF-8 encoding
+\usepackage{amsmath, amssymb}  % for math symbols and equations
+\usepackage{graphicx}          % for including graphics
+\usepackage{cite}              % for managing citations
+\usepackage{url}               % for handling URLs
+\usepackage{fancyhdr}  % Package for customizing headers and footers
+\usepackage{booktabs}  % for cleaner table rules
+\usepackage{xcolor} % For colored Text
+\usepackage{tikz} % For producing vector graphics images
+
+% Template inspired by IEEEtran
+% Written by Puneet Sharma (UiT The Arctic University of Norway)
+% This template should be used for Machine Vision reports
+
+% ---------------------------------------------------------------------------
+% Set up the header
+\fancypagestyle{plain}{
+    \fancyhf{} % Clear all header and footer fields
+    \fancyhead[C]{\color{red}----- Machine Vision Report - Not Peer Reviewed ------}
+    \fancyfoot[C]{\thepage} % Center footer
+    \renewcommand{\headrulewidth}{1pt} % No header rule
+    \renewcommand{\footrulewidth}{1pt} % No footer rule
+}
+
+\pagestyle{plain}
+
+\title{Comparing Three Pretrained Models for Pet Breed Classification}
+
+\author{
+    \IEEEauthorblockN{Candidate no 33, 37, and 29}
+}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+    Our objective in this report is to evaluate three pretrained deep learning
+    models on the Oxford-IIIT Pet dataset, which contains 7{,}349 images of 37
+    cat and dog breeds. We compare Inception v3, EfficientNet-B0, and
+    RegNet-X-1.6GF. These three models were designed in three different ways.
+    In this report we tried three groups of experiments with different
+    parameters. In the first group we initialised each model with either
+    default weights or random weights. In the second group we added weight
+    regularisation, early stopping, and data augmentation, including Cutout. In
+    the third group we tuned the hyperparameters of each model with Ray Tune.
+    Our results indicate that the choice of initialisation matters more than
+    anything else we tried. For RegNet-X-1.6GF, default weights reach
+    $92.07 \pm 0.06$ percent test accuracy and random weights reach
+    $10.20 \pm 0.14$ percent under the same regime, a difference of about 82
+    percentage points. For EfficientNet-B0 the same comparison gives
+    $87.14 \pm 0.54$ against $40.57 \pm 1.49$ percent, and for Inception v3
+    $92.01 \pm 0.37$ against $10.25 \pm 0.42$ percent. The other two decisions
+    are less clear cut. Seven regularisation settings cannot be told apart on
+    final test accuracy for either model we ran them on, and the three models
+    disagree about hyperparameter tuning. Tuning gained 6.69 percentage points
+    for EfficientNet-B0 and lost about one point for the other two, which
+    tracks how good each untuned regime already was. The best result overall is
+    EfficientNet-B0 after tuning, at $93.83 \pm 0.14$ percent. We explain these
+    results in more detail in the discussion section.
+\end{abstract}
+
+\begin{IEEEkeywords}
+    Deep Learning, transfer learning, supervised learning, SGD, data
+    augmentation, hyperparameter tuning
+\end{IEEEkeywords}
+
+\section{Introduction}
+This is the introduction section. Fine-grained image classification is the task
+of separating classes that belong to the same broad category, for example
+different breeds of cat and dog. The task is harder than ordinary object
+recognition. The differences between classes are small, while the differences
+within a class, such as pose, lighting, and background, can be large. The
+Oxford-IIIT Pet dataset~\cite{parkhi2012cats} is a standard benchmark for this
+problem. It contains 37 breeds with roughly 200 images each, which is a small
+dataset by modern standards.
+
+The objective of this report is to study how to approach such a task when the
+data is limited. We look at three decisions, in the order in which they arise
+in practice. The first decision is whether to start from pretrained weights or
+to train from scratch. The second is how much regularisation and data
+augmentation help once the starting point is fixed. The third is how much is
+gained by tuning hyperparameters automatically rather than choosing them by
+hand.
+
+To study these decisions we use three pretrained models from the PyTorch
+classification models~\cite{torchvision_models}. These are Inception
+v3~\cite{szegedy2016inception}, EfficientNet-B0~\cite{tan2019efficientnet}, and
+RegNet-X-1.6GF~\cite{radosavovic2020regnet}. We chose these three models
+because they represent three different design approaches rather than three
+versions of one idea. Inception v3 was designed by hand. EfficientNet was found
+by architecture search. RegNet was obtained by searching a design space for
+rules that describe a good family of networks. Comparing them therefore tells
+us something about the design approach and not only about accuracy.
+
+The importance of working towards this objective is practical. Most applied
+computer vision projects look more like our setting than like ImageNet. They
+have a few thousand labelled images, a fixed compute budget, and a deadline. It
+is useful to know which decisions matter and which do not. We report our
+negative results for the same reason.
+
+All code, result files and figures are available at
+\url{https://github.com/AnniChaudhary-3142/AUT-2802-Final-Report-}, with one
+folder per model.
+
+\section{Theory}
+In this section we explain the theory behind the deep learning models and the
+hyperparameters used. We also describe the metrics used for evaluating the
+performance of the models.
+
+\subsection{Data}
+We use the Oxford-IIIT Pet dataset~\cite{parkhi2012cats} as provided by
+\texttt{torchvision.datasets.OxfordIIITPet}. The properties that matter for our
+experiments are the following.
+
+\begin{itemize}
+    \item The dataset contains 37 classes, that is 25 dog breeds and 12 cat
+    breeds, with approximately 200 images per class.
+    \item The official split provides 3{,}680 images in the \texttt{trainval}
+    partition and 3{,}669 images in the \texttt{test} partition.
+    \item We hold out 20 percent of \texttt{trainval} as a validation set. This
+    leaves 2{,}944 training images and 736 validation images, which is about 80
+    training images per class.
+    \item The images vary widely in resolution, pose, and background. Coat
+    colour and texture carry much of the information that separates the breeds.
+\end{itemize}
+
+The small number of training images per class is the most important property of
+this dataset for our purposes. It makes training from scratch difficult. It
+also limits how much any regularisation technique can achieve.
+
+\subsection{Transfer Learning and Weight Initialisation}
+A convolutional network trained on ImageNet~\cite{deng2009imagenet} learns
+features in its early layers, such as edge and texture detectors, that are not
+specific to the ImageNet classes. Yosinski et
+al.~\cite{yosinski2014transferable} showed that these features transfer
+usefully to other tasks, and that the degree of transfer decreases with depth.
+When we start from default weights and fine-tune, we begin from a
+representation that already separates natural images reasonably well. The
+training problem then reduces to adapting that representation.
+
+When we start from random weights, the network must learn those features from
+the target data alone. With about 80 images per class this is a much harder
+problem, so we expect a large difference in accuracy. The comparison is only
+fair if the random arm is given a reasonable learning rate. A fine-tuning
+learning rate is usually too small for training from scratch. We return to this
+point in the methodology.
+
+\subsection{Model Architectures}
+The three models differ in how their structure was arrived at.
+
+Inception v3~\cite{szegedy2016inception} is a hand-designed network built from
+Inception modules. Each module applies several convolutions of different kernel
+sizes in parallel and joins the results together. The network can therefore
+select the useful scale at each depth. The v3 revision splits large
+convolutions into smaller ones. A $5 \times 5$ convolution becomes two
+$3 \times 3$ convolutions, and an $n \times n$ convolution becomes a
+$1 \times n$ followed by an $n \times 1$ convolution. This reduces the number
+of parameters at the same receptive field. The model expects $299 \times 299$
+inputs and contains an auxiliary classifier that is used during training only.
+Figure~\ref{fig:inception_arch} shows the structure of an Inception module.
+
+EfficientNet-B0~\cite{tan2019efficientnet} is the base model of a family found
+by architecture search. Its building block is the inverted residual bottleneck.
+The block expands the channel count with a $1 \times 1$ convolution, applies a
+depthwise separable $3 \times 3$ convolution, and projects back down. Each
+block also contains a squeeze-and-excitation unit~\cite{hu2018senet}, which
+rescales the channels using a global summary of the feature map. The main
+contribution of the paper is compound scaling, which is a rule that scales
+depth, width, and input resolution together rather than one at a time.
+Figure~\ref{fig:efficientnet_arch} shows the block.
+
+RegNet-X-1.6GF~\cite{radosavovic2020regnet} comes from a different exercise.
+Instead of searching for one architecture, the authors search a design space
+and report the rules that describe its good members. Two of those rules are
+visible in the model we use. The bottleneck ratio is one, so the $1 \times 1$
+layers do not reduce the channel count. The group width of the $3 \times 3$
+grouped convolution is also constant across the network.
+Figure~\ref{fig:regnet_arch} shows the block and the stage layout of the
+variant we trained. We checked both rules directly on the model. The four
+stages have widths 72, 168, 408, and 912, and group counts 3, 7, 17, and 38, so
+the group width is exactly 24 in every stage.
+
+\begin{figure}[!htbp]
+    \centering
+    \includegraphics[width=0.30\textwidth]{figures/regnet_arch.pdf}
+    \caption{Architecture of RegNet-X-1.6GF. The four stages hold 2, 4, 10 and
+    2 X blocks, so most of the depth sits in stage 3. The group width $w/g$ is
+    exactly 24 in every stage, which is one of the design rules the family was
+    searched for. We read all widths, depths and group counts from the
+    \texttt{torchvision} model. Original design~\cite{radosavovic2020regnet}.}
+    \label{fig:regnet_arch}
+\end{figure}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=0.30\textwidth]{figures/inception_arch.pdf}
+    \caption{Architecture of Inception v3 as implemented in
+    \texttt{torchvision}. The network stacks three Inception A modules, four C
+    modules and two E modules, with a grid reduction between each group. The
+    auxiliary classifier is used during training only and we disabled it. We
+    read the block counts and tensor shapes from the model. Original
+    design~\cite{szegedy2016inception}.}
+    \label{fig:inception_arch}
+\end{figure}
+
+\begin{figure}[!htbp]
+    \centering
+    \includegraphics[width=0.21\textwidth]{figures/efficientnet_arch.pdf}
+    \caption{Architecture of EfficientNet-B0 as implemented in
+    \texttt{torchvision}. The seven blocks are built from MBConv inverted
+    residual units with expansion factor 1 or 6 and kernel size
+    $3 \times 3$ or $5 \times 5$, and each carries a squeeze-and-excitation
+    unit. We read the repeats, kernel sizes and widths from the model. Original
+    design~\cite{tan2019efficientnet}.}
+    \label{fig:efficientnet_arch}
+\end{figure}
+
+We chose the X variant of RegNet rather than the Y variant on purpose. The Y
+variant adds squeeze-and-excitation to the X block, and that is the same
+mechanism EfficientNet already uses. The X variant keeps the three
+architectures clearly different from one another, which makes the comparison
+easier to read. Table~\ref{tab:models} summarises the three models.
+
+\begin{table}[t]
+\caption{The three models compared in this report. Parameter counts are for the
+37-class head.}
+\label{tab:models}
+\centering
+\small
+\begin{tabular}{lrrl}
+\toprule
+Model & Parameters & Input & Design \\
+\midrule
+Inception v3      & 21{,}861{,}381 & $299^2$ & hand-made \\
+EfficientNet-B0   & 4{,}054{,}945 & $224^2$ & NAS \\
+RegNet-X-1.6GF    & 8{,}310{,}917 & $224^2$ & design space \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Regularisation, Early Stopping, and Augmentation}
+We use three techniques to keep training stable on a small dataset.
+
+The first is weight regularisation. We apply $L_2$ weight decay to the
+convolution and linear weights. We exclude the biases and the batch
+normalisation parameters~\cite{ioffe2015batchnorm} from the decay. Shrinking
+these towards zero costs accuracy without constraining the capacity of the
+model in any useful way.
+
+The second is early stopping. We watch the validation accuracy and stop
+training when it has not improved for a fixed number of epochs. We then restore
+the weights from the best epoch. This stops us from reporting the overfitted
+final model.
+
+The third is data augmentation. We apply random transformations to the training
+images so that the model sees a different version of each image at every epoch.
+The choice of transformation has to suit the task. For breed classification we
+use the following.
+
+\begin{itemize}
+    \item Random resized crop with a scale range of 0.7 to 1.0. Pets usually
+    fill most of the frame, and cropping harder than this often removes the
+    head, which carries much of the breed information.
+    \item Random horizontal flip. This is safe, because animals are roughly
+    symmetric from left to right.
+    \item Random rotation of up to 15 degrees, which matches the slightly
+    off-axis framing of handheld photographs.
+    \item Colour jitter in brightness and contrast, which matches the variation
+    in lighting. We keep the hue jitter close to zero on purpose. Coat colour
+    carries label information in breed classification, and a large hue shift
+    can make a ginger cat look grey and remove that information.
+    \item Cutout~\cite{devries2017cutout}, which sets a square region of the
+    image to the dataset mean. This makes the network use evidence spread
+    across the image rather than the face alone.
+    \item We do not use vertical flips, because upside-down pets do not occur
+    at test time.
+\end{itemize}
+
+\subsection{Hyperparameter Tuning}
+We use Ray Tune~\cite{liaw2018tune} with random search and the ASHA scheduler.
+Random search is a good default for continuous search spaces. Bergstra and
+Bengio~\cite{bergstra2012random} showed that at an equal trial budget it does
+better than grid search, because a grid wastes trials on dimensions that turn
+out not to matter. ASHA~\cite{li2020asha} is an early-stopping scheduler for the
+search itself. Each trial reports its validation accuracy after every epoch,
+and the scheduler stops the weaker half of the trials at spaced intervals. The
+compute budget is then spent on the configurations that look promising, which
+is what makes a sweep of this size possible on a single machine.
+
+\subsection{Evaluation Metrics}
+We report top-1 accuracy on the held-out test partition. Several of our
+comparisons involve small differences, so we also measure two sources of noise.
+The first is the finite size of the test set. For $n = 3{,}669$ test images and
+an accuracy near 92 percent, the 95 percent binomial confidence interval has a
+half-width of about 0.88 percentage points. The second is the randomness of
+training itself. We measure it by repeating every experiment over three random
+seeds and reporting the mean and the standard deviation. A difference smaller
+than these two quantities should not be read as a real effect.
+
+\section{Methodology}
+This section explains the methodology. It covers the experiment design, the
+hyperparameters used, and the steps we took to make the results reproducible.
+
+\subsection{Experiment Design}
+We ran three groups of experiments on each of the three models. Each group
+answers one of the three decisions raised in the introduction.
+
+\begin{itemize}
+    \item Experiment 1, initialisation. We train each model twice under an
+    identical regime and change only the initial weights. A randomly
+    initialised network usually needs a larger learning rate than a fine-tuned
+    one, so giving both arms the same learning rate understates the random arm.
+    We therefore add a third arm in which the random initialisation is given
+    its own larger learning rate. Our conclusion then does not depend on that
+    choice.
+    \item Experiment 2, regularisation and augmentation. We run an ablation in
+    which each setting adds one mechanism to the previous one. The order is
+    baseline, weight decay, early stopping, geometric augmentation, colour
+    jitter, and Cutout. We add one further setting with Cutout alone in order
+    to separate out its contribution. Each setting differs from the one before
+    it in exactly one respect, so any change in the result has a single cause.
+    \item Experiment 3, hyperparameter tuning. We run 20 Ray Tune trials per
+    model over the learning rate, weight decay, optimiser, batch size, dropout,
+    label smoothing, and the strengths of the augmentations. We then retrain
+    the best setting to convergence and evaluate it once on the test partition.
+\end{itemize}
+
+\subsection{Implementation Details}
+We took all three models from \texttt{torchvision}~\cite{torchvision_models}
+and trained them in PyTorch~\cite{paszke2019pytorch}. The RegNet-X-1.6GF and
+Inception v3 experiments used PyTorch 2.9.1, torchvision 0.24.1 and Ray
+2.61.0. The EfficientNet-B0 experiments used PyTorch 2.14.1 and torchvision
+0.29.1. For each model we
+replaced the final linear layer with a new layer of 37 outputs. Unless an
+experiment varied them, we used stochastic gradient descent with Nesterov
+momentum 0.9, a learning rate of $10^{-3}$, weight decay of $10^{-4}$, a batch
+size of 32, a cosine annealing schedule, and a budget of 30 epochs with an
+early stopping patience of 7. We normalised the images with the ImageNet
+channel statistics in every arm, including the randomly initialised ones, so
+that the arms differ in one variable only.
+
+The exam specification asks for the augmentations to be applied randomly to
+both the training and the validation data, and we followed it. This has a
+consequence worth stating. A randomly augmented validation set gives noisier
+and lower validation accuracy than clean images. Early stopping and the
+hyperparameter search therefore select on a harder and more variable signal. We
+never augment the test partition, so the reported test accuracies stay
+comparable.
+
+\subsection{Reproducibility}
+We fixed the random seed for Python, NumPy, and PyTorch at the start of every
+run. We repeated every experiment over seeds 42, 43, and 44, and we rebuilt the
+train-validation split for each seed. The reported standard deviation therefore
+includes the variation in the data partition as well as the variation in weight
+initialisation and batch order.
+
+Fixing the seed did not make our runs bitwise reproducible. We ran the same
+command twice on the Apple MPS backend with the same seed and obtained 77.58
+and 77.85 percent validation accuracy after the first epoch, with the losses
+differing in the third significant figure. The reported standard deviations
+therefore cover run-to-run variability on this backend as well as the variation
+across seeds. This does not affect our conclusions, because every comparison we
+draw is between quantities measured the same way, but it does mean that a
+reader who repeats our runs should expect small differences rather than
+identical numbers.
+
+One implementation detail is worth recording, because it cost us a full set of
+results. Our first runs used asynchronous host-to-device tensor copies, which
+is the \texttt{non\_blocking=True} option. On the Apple MPS backend this is
+unsafe. The compute kernel can read the destination buffer before the copy has
+finished. The images and the labels then no longer match, and accuracy drops to
+near chance while the loss still looks reasonable. The failure is not
+repeatable and the program exits normally, so it does not look like an error.
+On an identical model and dataset we measured 1.09 percent accuracy with
+asynchronous copies and 90.62 percent with blocking copies. We now use blocking
+copies unless the device is CUDA. We mention this because an early version of
+our Experiment 1 table reported the pretrained and the randomly initialised
+models as equally accurate.
+
+\section{Results}
+This section presents the results. All RegNet-X-1.6GF values are measured over
+three seeds.
+
+\subsection{Experiment 1, Weight Initialisation}
+Table~\ref{tab:init} reports the test accuracy for the three initialisation
+arms. Figure~\ref{fig:part_b} shows the matching validation curves.
+
+\begin{table*}[!t]
+\caption{Experiment 1. Test accuracy as mean and standard deviation over three
+seeds. The two measured models were trained with their own default regimes and
+their own seeds, so the columns are not regime-matched. The comparison that
+matters is within a column. For EfficientNet-B0 the tuned random arm uses the
+best configuration found among the random-weight trials of its own sweep, while
+for RegNet-X-1.6GF it raises the learning rate only.}
+\label{tab:init}
+\centering
+\small
+\begin{tabular}{lccc}
+\toprule
+Initialisation & Inception v3 & EfficientNet-B0 & RegNet-X-1.6GF \\
+\midrule
+Default          & $92.01 \pm 0.37$ & $87.14 \pm 0.54$ & $\mathbf{92.07 \pm 0.06}$ \\
+Random, same LR  & $10.25 \pm 0.42$ & $40.57 \pm 1.49$ & $10.20 \pm 0.14$ \\
+Random, tuned    & $23.20 \pm 0.55$ & $21.27 \pm 1.19$ & $32.05 \pm 0.48$ \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=0.45\textwidth]{figures/part_b_regnet_x_1_6gf.png}
+    \caption{Experiment 1 for RegNet-X-1.6GF. Validation accuracy on the left
+    and validation loss on the right, against epoch. Thin lines are the
+    individual seeds and thick lines are the mean over three seeds.}
+    \label{fig:part_b}
+\end{figure}
+
+Three things follow from Figure~\ref{fig:part_b}. First, the pretrained model
+reaches 72 percent validation accuracy after a single epoch, before it has seen
+each training image more than once. Second, raising the learning rate from
+$10^{-3}$ to $10^{-2}$ triples the accuracy of the randomly initialised model,
+from 10.20 to 32.05 percent. This confirms that the first random arm was held
+back by the learning rate, and that the third arm is the fairer comparison.
+Third, both random arms were still improving when they reached the 30-epoch
+budget, while the pretrained arm stopped early at epochs 25 to 27. The random
+arms are therefore undertrained, and a longer budget would narrow the gap. It
+would not close it, because what is missing is training data rather than
+training time.
+
+Figure~\ref{fig:incep_part_b} shows the same experiment for Inception v3, and
+the curves have the same shape as those for RegNet-X-1.6GF.
+Figure~\ref{fig:effnet_curves} shows it for EfficientNet-B0,
+together with the two further settings that model was run with. The pattern
+agrees with RegNet-X-1.6GF. Default weights reach $87.14 \pm 0.54$ percent test
+accuracy and random weights reach $40.57 \pm 1.49$ percent, a difference of
+46.6 percentage points. The random arms climb slowly and are still rising at
+the end of the budget, exactly as they do for RegNet.
+
+One EfficientNet-B0 result runs against the RegNet pattern. Giving the random
+arm the best hyperparameters found among the random-weight trials of its own
+sweep made it worse, not better, at $21.27 \pm 1.19$ percent against
+$40.57 \pm 1.49$ percent. We return to this in the discussion.
+
+\begin{figure*}[!t]
+    \centering
+    \includegraphics[width=0.78\textwidth]{figures/effnet_curves.png}
+    \caption{Experiment 1 for EfficientNet-B0. Training accuracy on the left
+    and clean validation accuracy on the right, against epoch, for all five
+    settings that model was run with.}
+    \label{fig:effnet_curves}
+\end{figure*}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=0.45\textwidth]{figures/incep_part_b.png}
+    \caption{Experiment 1 for Inception v3. Validation accuracy on the left and
+    validation loss on the right, against epoch. Thin lines are the individual
+    seeds and thick lines are the mean over three seeds.}
+    \label{fig:incep_part_b}
+\end{figure}
+
+\subsection{Experiment 2, Regularisation and Augmentation}
+Figure~\ref{fig:augmentation} shows that the augmentation pipeline behaves as
+intended, and Figure~\ref{fig:cutout} shows Cutout at four hole sizes.
+Table~\ref{tab:ablation} reports the ablation and Figure~\ref{fig:part_c} shows
+it with the seed error bars.
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=0.45\textwidth]{figures/aug_grid.png}
+    \caption{Five independent random draws of the training augmentation
+    pipeline applied to the same four source images. The leftmost column is the
+    fixed centre crop used at evaluation time.}
+    \label{fig:augmentation}
+\end{figure}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=0.45\textwidth]{figures/cutout_grid.png}
+    \caption{Cutout~\cite{devries2017cutout} at increasing hole size with the
+    probability set to one. The holes appear grey because we apply Cutout after
+    normalisation, so the masked region takes the dataset mean colour.}
+    \label{fig:cutout}
+\end{figure}
+
+\begin{table}[t]
+\caption{Experiment 2 for RegNet-X-1.6GF. Test accuracy as mean and standard
+deviation over three seeds, and the train-validation gap averaged over epochs
+11 to 16 and over the seeds.}
+\label{tab:ablation}
+\centering
+\small
+\begin{tabular}{lcc}
+\toprule
+Setting & Test accuracy (\%) & Gap (pp) \\
+\midrule
+Baseline                 & $91.91 \pm 0.09$ & 4.01 \\
+\quad + weight decay     & $92.03 \pm 0.13$ & 3.82 \\
+\quad + early stopping   & $91.91 \pm 0.35$ & 3.82 \\
+\quad + geometric aug.   & $91.69 \pm 0.04$ & 3.48 \\
+\quad + colour jitter    & $91.63 \pm 0.29$ & 3.40 \\
+\quad + Cutout (full)    & $92.07 \pm 0.06$ & $\mathbf{3.06}$ \\
+Cutout only              & $\mathbf{92.12 \pm 0.27}$ & 3.50 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[!t]
+    \centering
+    \includegraphics[width=0.78\textwidth]{figures/part_c_regnet_x_1_6gf.png}
+    \caption{Experiment 2 for RegNet-X-1.6GF. Validation accuracy per epoch on
+    the left, and test accuracy with the seed standard deviation on the right.
+    The shaded band is one pooled seed standard deviation around the mean of
+    all settings.}
+    \label{fig:part_c}
+\end{figure*}
+
+The seven settings span only 0.49 percentage points of test accuracy. The
+pooled standard deviation within a setting is 0.21 percentage points, and the
+95 percent binomial confidence interval has a half-width of 0.88 percentage
+points. The spread between settings is therefore about the same size as the
+noise within them. The ranking also does not follow the strength of the
+augmentation. Cutout alone is the nominal best and the fully augmented setting
+is second, while the setting with geometric augmentation and colour jitter is
+last. We conclude that the final test accuracy on this task does not depend on
+the choice of regularisation regime.
+
+The train-validation gap is more consistent. Averaged over epochs 11 to 16,
+which every run reached, and over the three seeds, the gap falls from 4.01
+percentage points in the baseline to 3.06 percentage points in the fully
+augmented setting. The validation accuracy at those epochs rises by about 0.8
+percentage points. The augmentation is therefore doing what the theory says it
+should. It reduces overfitting and gives cleaner convergence. The baseline then
+catches up by the end of the budget.
+
+We note one point about how the gap was measured. Early stopping ends each run
+at a different epoch, so a gap taken at the final epoch of each run compares
+different points on different curves and is not a valid comparison. The
+single-epoch gap also moves by 0.5 to 1.0 percentage points between neighbouring
+epochs, which is enough to reverse the ranking. The gap column in
+Table~\ref{tab:ablation} is therefore averaged over a window of epochs that
+every run reached.
+
+Inception v3 was run through the same seven settings, and it reproduces the
+RegNet result independently. Figure~\ref{fig:incep_part_c} shows the ablation
+with its seed error bars. The seven settings span 0.76 percentage points of
+test accuracy against a pooled seed standard deviation of 0.23 percentage
+points, so again nothing can be told apart. The matched-epoch gap again falls
+with augmentation, from 4.51 percentage points in the baseline to 3.99 in the
+fully augmented setting, while final accuracy does not move. The two models
+disagree about which setting is nominally best. For RegNet-X-1.6GF the Cutout
+settings came top and the baseline sat mid-table, while for Inception v3 the
+baseline is nominally best at $92.70 \pm 0.12$ percent and the fully augmented
+setting last at $92.02 \pm 0.39$ percent. Both orderings lie inside their own
+noise, and the fact that they disagree is itself evidence that neither ordering
+means anything.
+
+EfficientNet-B0 was run with a coarser version of the same ablation, with two
+settings rather than seven. Removing the augmentations lowered test accuracy
+from $87.14 \pm 0.54$ percent to $85.92 \pm 2.17$ percent, and it also raised
+the seed standard deviation by a factor of four. The augmented runs are
+therefore both slightly better and considerably more stable.
+Figure~\ref{fig:effnet_aug} shows the augmented samples that model was trained
+on. The direction of the effect agrees with the matched-epoch result for
+RegNet, although the EfficientNet-B0 difference of 1.22 percentage points is
+itself close to its own seed noise.
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=0.45\textwidth]{figures/effnet_augmentations.png}
+    \caption{Augmented training samples for EfficientNet-B0, produced by that
+    model's own pipeline.}
+    \label{fig:effnet_aug}
+\end{figure}
+
+\begin{figure*}[!t]
+    \centering
+    \includegraphics[width=0.78\textwidth]{figures/incep_part_c.png}
+    \caption{Experiment 2 for Inception v3. Validation accuracy per epoch on
+    the left, and test accuracy with the seed standard deviation on the right.
+    The shaded band is one pooled seed standard deviation around the mean of
+    all settings.}
+    \label{fig:incep_part_c}
+\end{figure*}
+
+\subsection{Experiment 3, Hyperparameter Tuning}
+Figure~\ref{fig:part_d} shows the outcome of the 20 trials for RegNet-X-1.6GF.
+Table~\ref{tab:tuning} reports the best setting for each of the three models
+and the result of retraining it.
+
+\begin{figure*}[!t]
+    \centering
+    \includegraphics[width=0.84\textwidth]{figures/part_d_regnet_x_1_6gf_trials.png}
+    \caption{Experiment 3 for RegNet-X-1.6GF. Validation accuracy of the 20 Ray
+    Tune trials against learning rate on the left and weight decay in the
+    centre, and the ranked trials on the right. Colour denotes the optimiser.
+    Crosses mark the trials stopped early by ASHA.}
+    \label{fig:part_d}
+\end{figure*}
+
+\begin{table*}[!t]
+\caption{Experiment 3. Best setting found by Ray Tune for each model, and the
+test accuracy obtained by retraining it over three seeds. The three sweeps used
+different budgets and different search spaces, so the comparison between
+columns is approximate. The EfficientNet-B0 sweep searched the initialisation
+as well, over 16 trials of 8 epochs. The other two used 20 trials of 15 epochs.
+$\dagger$ the EfficientNet-B0 optimiser was fixed at AdamW rather than
+searched.}
+\label{tab:tuning}
+\centering
+\small
+\begin{tabular}{lccc}
+\toprule
+Quantity & Inception v3 & EfficientNet-B0 & RegNet-X-1.6GF \\
+\midrule
+Trials, max epochs & 20, 15 & 16, 8 & 20, 15 \\
+Optimiser          & AdamW  & AdamW$^{\dagger}$ & SGD \\
+Learning rate      & $6.85\!\times\!10^{-5}$ & $1.07\!\times\!10^{-4}$ & $5.43\!\times\!10^{-3}$ \\
+Weight decay       & $1.95\!\times\!10^{-4}$ & $1.53\!\times\!10^{-3}$ & $2.47\!\times\!10^{-6}$ \\
+Batch size         & 64 & 64 & 16 \\
+\midrule
+Best val.\ in sweep & 94.84\% & 94.56\% & 95.65\% \\
+Test after retrain  & $91.16 \pm 0.54$ & $\mathbf{93.83 \pm 0.14}$ & $91.06 \pm 0.55$ \\
+Untuned regime      & $92.01 \pm 0.37$ & $87.14 \pm 0.54$ & $92.07 \pm 0.06$ \\
+Change from tuning  & $-0.85$ pp & $+6.69$ pp & $-1.01$ pp \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+The clearest effect in Figure~\ref{fig:part_d} is the optimiser. The eleven SGD
+trials average 61.5 percent validation accuracy and the nine AdamW trials
+average 32.9 percent. The difference is not the same across the learning rate
+range. Above a learning rate of about $10^{-3}$, every AdamW trial drops to
+between 2.0 and 3.0 percent, which is close to the 2.7 percent that random
+guessing over 37 classes would give. SGD trials in the same range reach between
+81.9 and 95.7 percent. ASHA stopped 11 of the 20 trials before the epoch
+budget, which is what made the sweep affordable.
+
+Figure~\ref{fig:incep_trials} shows the same sweep for Inception v3. The two
+sweeps differ in how hard they had to work. ASHA stopped 11 of the 20 RegNet
+trials early and 18 of the 20 Inception trials, so the Inception search space
+contained far more settings that fail quickly. Inception v3 also tolerated
+AdamW, which RegNet did not, provided the learning rate stayed near
+$10^{-4}$.
+
+\begin{figure*}[!t]
+    \centering
+    \includegraphics[width=0.84\textwidth]{figures/incep_trials.png}
+    \caption{Experiment 3 for Inception v3. Validation accuracy of the 20 Ray
+    Tune trials against learning rate on the left and weight decay in the
+    centre, and the ranked trials on the right. Colour denotes the optimiser.}
+    \label{fig:incep_trials}
+\end{figure*}
+
+Figure~\ref{fig:effnet_trials} shows the EfficientNet-B0 sweep, which searched
+the initialisation rather than the optimiser. The separation is complete. All
+eight trials that used default weights reached between 84.4 and 94.6 percent
+validation accuracy, and all eight that used random weights stayed between 10.4
+and 28.3 percent. No overlap means the search did not have to weigh the two
+against each other, which is why that part of its result agrees so cleanly with
+Experiment 1.
+
+\begin{figure*}[!t]
+    \centering
+    \includegraphics[width=0.84\textwidth]{figures/effnet_trials.png}
+    \caption{Experiment 3 for EfficientNet-B0. Validation accuracy of the 16
+    Ray Tune trials against learning rate on the left and weight decay in the
+    centre, and the ranked trials on the right. Colour denotes the
+    initialisation, which this sweep searched in place of the optimiser.}
+    \label{fig:effnet_trials}
+\end{figure*}
+
+The best setting reached 95.65 percent validation accuracy during the sweep.
+After retraining it to convergence and evaluating on the test partition it
+reached $91.06 \pm 0.55$ percent. That is 1.01 percentage points below the
+untuned regime used in Experiment 1. We discuss this result below.
+
+The three models do not agree about whether tuning is worth doing. For
+EfficientNet-B0 it gained 6.69 percentage points. For Inception v3 it lost 0.85
+and for RegNet-X-1.6GF it lost 1.01. The pattern follows the untuned baselines
+rather than the architectures. The two models whose untuned regime already
+reached about 92 percent both lost about one point, and the one whose untuned
+regime reached 87.14 percent gained almost seven.
+
+The best combination in the report is EfficientNet-B0 with AdamW at a learning
+rate of $1.07 \times 10^{-4}$, weight decay $1.53 \times 10^{-3}$ and batch size
+64, which reaches $93.83 \pm 0.14$ percent. Tuning also reorders the models.
+Before tuning RegNet-X-1.6GF and Inception v3 are level at $92.07 \pm 0.06$ and
+$92.01 \pm 0.37$ percent, with EfficientNet-B0 five points behind. After tuning
+EfficientNet-B0 leads at $93.83 \pm 0.14$ percent, while Inception v3 and
+RegNet-X-1.6GF are again level at $91.16 \pm 0.54$ and $91.06 \pm 0.55$ percent.
+The three searches agreed on one point. All of them settled on a small learning
+rate with the pretrained weights, and the two that could choose between
+initialisations rejected the random-weight settings available to them. They did
+not agree on the optimiser, but only two of the three searched it. The
+Inception v3 sweep chose AdamW and the RegNet-X-1.6GF sweep chose SGD, while
+EfficientNet-B0 was trained with AdamW throughout without that choice being
+tested. We therefore cannot say from these runs which optimiser suits this task
+best.
+
+\section{Discussion}
+Our three experiments gave one large positive result and two negative results.
+We think the negative results are the more useful of the three.
+
+The first result is that initialisation matters most. The difference between
+default and random weights is 82 percentage points under the same regime, and
+60 percentage points when the random arm is given its own learning rate. Both
+are much larger than every other effect we measured. The seed standard deviation of the pretrained arm is 0.06
+percentage points, so the result is not an artefact of one lucky run. The
+explanation is the one given in the theory section. With about 80 training
+images per class there is not enough data to learn general visual features, and
+the pretrained model does not need to learn them. In this setting, effort spent
+on initialisation is worth far more than effort spent on anything else.
+
+The second result is that regularisation did not change the final accuracy. We
+expected the fully augmented setting to beat the baseline and it did not, at
+least not by a measurable amount. We see two reasons. The first is that
+fine-tuning a pretrained network is already a strongly regularised procedure,
+because the starting point keeps the solution in a region of parameter space
+that generalises. The second is that all settings reach about 92 percent and
+then stop improving. The errors that remain are likely to be genuinely
+ambiguous images rather than overfitting. The gap analysis supports this
+reading. The augmentation does reduce overfitting during training, but the
+reduction is spent on reaching the same accuracy more cleanly rather than on
+going past it.
+
+It would be possible to report the best setting and move on, but we think that
+would be misleading. The pooled seed standard deviation is 0.21 percentage
+points and the spread between settings is 0.49 percentage points, so choosing
+the nominal winner would be choosing noise. The ranking also does not follow
+the strength of the augmentation, since Cutout alone beats the full pipeline.
+That is further evidence that the ordering is not meaningful.
+
+The third result is that the three models disagree about hyperparameter
+tuning. Tuning gained 6.69 percentage points for EfficientNet-B0, and lost 0.85
+for Inception v3 and 1.01 for RegNet-X-1.6GF. The disagreement is easier to
+read once the untuned baselines are compared. The RegNet and Inception default
+regimes already reached $92.07 \pm 0.06$ and $92.01 \pm 0.37$ percent, so there
+was very little left for a search to find, and both searches lost about a
+point. The EfficientNet default regime reached $87.14 \pm 0.54$ percent, about
+five points lower, and its search recovered almost seven. What a search is
+worth therefore depends on how far the untuned regime already was from the best
+available setting, and not on the architecture or on the size of the search.
+Our three models happen to separate cleanly on this, with two near the ceiling
+and one well below it, so we can say this with more confidence than a single
+pair of results would allow.
+
+The RegNet sweep also shows how a search can lose ground. It selected a setting
+that reached 95.65 percent validation accuracy, higher than anything in
+Experiment 1, and that setting still lost on the test partition. Three factors
+contribute. First, 95.65 percent is the maximum over 20 trials, and a maximum
+over many noisy values is biased upward as an estimate of how good the
+corresponding setting is. Second, the validation set contains 736 images and is
+randomly augmented, as the exam specifies, so the selection signal is both
+small and noisy. Third, the trials ran for 15 epochs, so the search favoured
+settings that converge quickly rather than settings that end well. It selected
+a batch size of 16, which gives more gradient updates per epoch.
+
+The EfficientNet-B0 random arm makes the same point more sharply. Giving that
+arm the best configuration found among its own random-weight trials lowered
+test accuracy from $40.57 \pm 1.49$ to $21.27 \pm 1.19$ percent. The reason is
+visible in the sweep itself. The best random-weight trial reached only 28.3
+percent validation accuracy after 8 epochs, and the eight random-weight trials
+averaged 19.5 percent, so the search was choosing between settings that all
+performed near chance. Selecting the maximum of eight noisy and uniformly poor
+measurements is selecting noise. The value of a hyperparameter search is
+limited by the quality of the signal used to select within it.
+
+One further observation is worth recording even though it was not important for
+the project. The search turned off both Cutout and colour jitter on its own.
+This agrees with Experiment 2, which found no measurable benefit from either.
+The agreement is useful because the two conclusions were reached by different
+procedures.
+
+The behaviour of the optimiser also deserves a short explanation. Adam and its
+variants divide each parameter update by a running estimate of the gradient
+magnitude, so the step size is roughly the learning rate however small the
+gradients are. When
+the starting weights are already a good pretrained solution the gradients are
+small, so a step of that size removes the pretrained features within the first
+few hundred updates. SGD scales its step with the gradient and does not behave
+this way, which is why it works over a much wider learning rate range here.
+
+Our conclusions have three limitations. We used three seeds per setting, which
+is enough to find the order of magnitude of the noise but not enough for a
+precise estimate. The hyperparameter search used 20 trials, which is small for
+a search space of eleven dimensions. We also used a single validation split
+proportion throughout, and a larger validation set would have given the search
+a better signal at the cost of training data.
+
+\section{Conclusion}
+This section concludes the report. We compared Inception v3, EfficientNet-B0,
+and RegNet-X-1.6GF on the Oxford-IIIT Pet dataset and studied three decisions
+that arise when the data is limited.
+
+Initialisation is the decision that matters. For RegNet-X-1.6GF, default
+weights reached $92.07 \pm 0.06$ percent test accuracy against
+$10.20 \pm 0.14$ percent for random weights under the same regime, and
+$32.05 \pm 0.48$ percent when the random arm was given its own learning rate.
+Default weights should be the first choice for any task of this size.
+
+The other two decisions mattered less. Seven regularisation settings spanned
+0.49 percentage points for RegNet-X-1.6GF and 0.76 for Inception v3, against
+pooled seed standard deviations of 0.21 and 0.23, so neither model can tell
+them apart, and the two models do not even agree on the nominal ordering. Both
+did show the augmented settings reducing the train-validation gap at matched
+epochs. Hyperparameter tuning gained 6.69 percentage points for
+EfficientNet-B0 and lost about one point for the other two, and the difference
+tracks how good each untuned regime already was rather than which architecture
+was used. The best result in the report is EfficientNet-B0 after tuning, at
+$93.83 \pm 0.14$ percent, which also reverses the ranking of the models.
+
+We conclude that for fine-grained classification on a few thousand images the
+effort should go first to initialisation, then to the choice of architecture
+and optimiser, and only then to regularisation and hyperparameter search. A
+search is worth most when the starting regime is weak, and it can lose ground
+when the starting regime is already good. We also recommend reporting results
+over several seeds as a matter of routine. Our own single-seed results would
+have supported two claims that the three-seed results do not.
+
+\color{black}
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}

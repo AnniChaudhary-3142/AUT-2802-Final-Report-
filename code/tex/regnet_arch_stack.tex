@@ -1,0 +1,88 @@
+% RegNet-X-1.6GF block stack, drawn to match the Inception v3 and
+% EfficientNet-B0 figures used elsewhere in the report.
+% Widths, depths and group counts are those of torchvision's regnet_x_1_6gf.
+\documentclass[border=6pt]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage{newtxtext,newtxmath}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,calc,decorations.pathreplacing}
+
+\definecolor{cStem}{HTML}{D7CCE8}
+\definecolor{cS1}{HTML}{BFE3D4}
+\definecolor{dS1}{HTML}{4E9E7A}
+\definecolor{cS2}{HTML}{8FD3E8}
+\definecolor{dS2}{HTML}{2E8BAE}
+\definecolor{cS3}{HTML}{7FB2E5}
+\definecolor{dS3}{HTML}{2B5FA8}
+\definecolor{cS4}{HTML}{F2A8A8}
+\definecolor{dS4}{HTML}{C04A4A}
+\definecolor{cHead}{HTML}{9FE0DE}
+\definecolor{cArrow}{HTML}{D23B3B}
+\definecolor{cRule}{HTML}{555555}
+
+\begin{document}
+\begin{tikzpicture}[
+  font=\scriptsize,
+  bar/.style={draw=cRule,line width=.4pt,minimum height=4.2mm,
+              align=center,inner sep=1pt},
+  lbl/.style={font=\scriptsize},
+]
+
+% ---- the stack: {fill, width in mm, label} -------------------------------
+\def\gap{1.5mm}
+\newcommand{\row}[4]{% #1 fill  #2 width  #3 label  #4 node name
+  \node[bar,fill=#1,minimum width=#2] (#4) {#3};
+}
+
+\coordinate (top) at (0,0);
+\node[lbl] (in) at (top) {Input $224\times224\times3$};
+\node[cArrow,below=1.0mm of in,inner sep=0pt] (tri)
+  {\tikz\fill[cArrow] (0,0)--(1.6mm,0)--(0.8mm,-1.4mm)--cycle;};
+
+\node[bar,fill=cStem,minimum width=20mm,below=1.2mm of tri] (b0)
+  {Conv $3\times3$, s2, 32};
+
+\node[bar,fill=cS1,minimum width=23mm,below=\gap of b0] (b1)
+  {X block, $w{=}72$, $g{=}3$};
+\node[bar,fill=cS1,minimum width=23mm,below=\gap of b1] (b2)
+  {X block, $w{=}72$, $g{=}3$};
+
+\node[bar,fill=cS2,minimum width=27mm,below=\gap of b2] (b3)
+  {X block, $w{=}168$, $g{=}7$};
+\node[bar,fill=cS2,minimum width=27mm,below=\gap of b3] (b4)
+  {X block, $w{=}168$, $g{=}7$};
+\node[bar,fill=cS2,minimum width=27mm,below=\gap of b4] (b5)
+  {X block, $w{=}168$, $g{=}7$};
+\node[bar,fill=cS2,minimum width=27mm,below=\gap of b5] (b6)
+  {X block, $w{=}168$, $g{=}7$};
+
+\foreach \i/\j in {7/6,8/7,9/8,10/9,11/10,12/11,13/12,14/13,15/14,16/15}{
+  \node[bar,fill=cS3,minimum width=33mm,below=\gap of b\j] (b\i)
+    {X block, $w{=}408$, $g{=}17$};
+}
+
+\node[bar,fill=cS4,minimum width=42mm,below=\gap of b16] (b17)
+  {X block, $w{=}912$, $g{=}38$};
+\node[bar,fill=cS4,minimum width=42mm,below=\gap of b17] (b18)
+  {X block, $w{=}912$, $g{=}38$};
+
+\node[bar,fill=cHead,minimum width=30mm,below=\gap of b18] (b19)
+  {Global pool, FC $912\to37$};
+
+\node[cArrow,below=1.0mm of b19,inner sep=0pt] (tri2)
+  {\tikz\fill[cArrow] (0,0)--(1.6mm,0)--(0.8mm,-1.4mm)--cycle;};
+\node[lbl,below=1.0mm of tri2] {37 class scores};
+
+% ---- stage braces on the right -------------------------------------------
+\newcommand{\stage}[4]{% #1 top node  #2 bottom node  #3 colour  #4 text
+  \draw[decorate,decoration={brace,amplitude=3pt},draw=#3,line width=.5pt]
+    ($(#1.north)+(23mm,0)$) -- ($(#2.south)+(23mm,0)$)
+    node[midway,right=3pt,color=#3,font=\scriptsize] {#4};
+}
+\stage{b1}{b2}{dS1}{Stage 1, $d{=}2$}
+\stage{b3}{b6}{dS2}{Stage 2, $d{=}4$}
+\stage{b7}{b16}{dS3}{Stage 3, $d{=}10$}
+\stage{b17}{b18}{dS4}{Stage 4, $d{=}2$}
+
+\end{tikzpicture}
+\end{document}

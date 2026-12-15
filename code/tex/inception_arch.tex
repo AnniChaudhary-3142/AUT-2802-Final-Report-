@@ -1,0 +1,60 @@
+% Inception v3 block stack, matching the RegNet and EfficientNet figures.
+% Block counts and tensor shapes read from torchvision's inception_v3.
+\documentclass[border=6pt]{standalone}
+\input{common_stack}
+\definecolor{cA}{HTML}{BFE3D4}\definecolor{dA}{HTML}{4E9E7A}
+\definecolor{cR}{HTML}{E0D2B8}\definecolor{dR}{HTML}{9A7B3A}
+\definecolor{cC}{HTML}{8FD3E8}\definecolor{dC}{HTML}{2E8BAE}
+\definecolor{cE}{HTML}{F2A8A8}\definecolor{dE}{HTML}{C04A4A}
+\begin{document}
+\begin{tikzpicture}[font=\scriptsize,
+  bar/.style={draw=cRule,line width=.4pt,minimum height=4.2mm,align=center,inner sep=1pt},
+  lbl/.style={font=\scriptsize}]
+\def\gap{1.5mm}
+\newcommand{\tri}{\tikz\fill[cArrow] (0,0)--(1.6mm,0)--(0.8mm,-1.4mm)--cycle;}
+
+\node[lbl] (in) {Input $299\times299\times3$};
+\node[cArrow,below=1.0mm of in,inner sep=0pt] (t1) {\tri};
+\node[bar,fill=cStem,minimum width=38mm,below=1.2mm of t1] (b0)
+  {Stem: five convs $+$ two max-pools $\to$ 192 ch, $35^2$};
+
+\node[bar,fill=cA,minimum width=30mm,below=\gap of b0] (a1) {Inception A, 288 ch};
+\node[bar,fill=cA,minimum width=30mm,below=\gap of a1] (a2) {Inception A, 288 ch};
+\node[bar,fill=cA,minimum width=30mm,below=\gap of a2] (a3) {Inception A, 288 ch};
+
+\node[bar,fill=cR,minimum width=36mm,below=\gap of a3] (r1)
+  {Grid reduction B $\to$ 768 ch, $17^2$};
+
+\node[bar,fill=cC,minimum width=30mm,below=\gap of r1] (c1) {Inception C, 768 ch};
+\node[bar,fill=cC,minimum width=30mm,below=\gap of c1] (c2) {Inception C, 768 ch};
+\node[bar,fill=cC,minimum width=30mm,below=\gap of c2] (c3) {Inception C, 768 ch};
+\node[bar,fill=cC,minimum width=30mm,below=\gap of c3] (c4) {Inception C, 768 ch};
+
+\node[bar,fill=cR,minimum width=36mm,below=\gap of c4] (r2)
+  {Grid reduction D $\to$ 1280 ch, $8^2$};
+
+\node[bar,fill=cE,minimum width=30mm,below=\gap of r2] (e1) {Inception E, 2048 ch};
+\node[bar,fill=cE,minimum width=30mm,below=\gap of e1] (e2) {Inception E, 2048 ch};
+
+\node[bar,fill=cHead,minimum width=32mm,below=\gap of e2] (hd)
+  {Global pool, dropout, FC $2048\to37$};
+\node[cArrow,below=1.0mm of hd,inner sep=0pt] (t2) {\tri};
+\node[lbl,below=1.0mm of t2] {37 class scores};
+
+% auxiliary classifier, training only
+\node[bar,fill=cHead,minimum width=24mm,right=14mm of c4,align=center] (aux)
+  {Auxiliary\\classifier};
+\draw[-{Stealth[length=4pt,width=3pt]},draw=cRule,line width=.4pt,dashed,
+      dash pattern=on 2pt off 1.6pt] (c4.east) -- (aux.west);
+\node[lbl,below=1.2mm of aux,text width=26mm,align=center,color=dR]
+  {used during training only; disabled here};
+
+\newcommand{\stage}[4]{%
+  \draw[decorate,decoration={brace,amplitude=3pt},draw=#3,line width=.5pt]
+    ($(#1.north)+(-21mm,0)$) -- ($(#2.south)+(-21mm,0)$)
+    node[midway,left=3pt,color=#3,font=\scriptsize] {#4};}
+\stage{a1}{a3}{dA}{$\times3$}
+\stage{c1}{c4}{dC}{$\times4$}
+\stage{e1}{e2}{dE}{$\times2$}
+\end{tikzpicture}
+\end{document}
